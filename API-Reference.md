@@ -16,7 +16,7 @@
 | `PanoramaFrame` | 全景兼容式输出结构 |
 | `NpuPool` / `FrameSlot` | 来自上游 NPU 仓库（不在本项目 include/） |
 
-> 提示：`NpuPool`/`FrameSlot` 的完整 API 见 [NPU 项目 Wiki](https://github.com/yyyy231209/zero-copy-tri-core-npu-inference/wiki/8.-API-参考)。本项目 include/ 不暴露 NPU 头文件（避免重复），但通过 `npu_detect.h` 类型别名间接使用。
+> 提示：`NpuPool`/`FrameSlot` 的完整 API 见 NPU 检测仓库的 API-Reference 页。本项目 include/ 不暴露 NPU 头文件（避免重复），CMake 通过 `${NPU_ROOT}/include` 引入 NPU 头文件，直接使用 `npu_detect::NpuPool` / `npu_detect::FrameSlot`。
 
 ---
 

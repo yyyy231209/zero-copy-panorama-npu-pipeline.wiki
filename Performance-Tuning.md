@@ -90,14 +90,14 @@
 
 ### 6. NPU 推理侧的调优
 
-不在本项目范围内，但参考上游 NPU 仓库 Wiki [6. 性能调优](https://github.com/yyyy231209/zero-copy-tri-core-npu-inference/wiki)：
+不在本项目范围内，但可参考上游 NPU 仓库的 Performance-Tuning 页：
 - Worker 数量：3 vs 6
 - 模型量化：INT8 / FP16 / INT8+SRAM
 - 输入分辨率：1024×1024 是固定（针对 PackedStrips 设计）
 
 ### 7. 上游全景侧调优
 
-不在本项目范围内，参考上游全景 Wiki [6. 性能调优](https://github.com/yyyy231209/zero-copy-vpu-gpu-rga-stitch/wiki)：
+不在本项目范围内，可参考上游全景仓库的 Performance-Tuning 页：
 - 摄像头帧率：25/60/120
 - 拼接 RGA vs GPU 比例
 - 接缝宽度（影响 GPU seam 耗时）

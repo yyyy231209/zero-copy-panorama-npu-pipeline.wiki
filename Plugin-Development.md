@@ -330,29 +330,6 @@ class MySink final : public IOutputSink {
 
 ---
 
-## 🔬 高级：动态库插件 / Advanced: Shared Library Plugins
-
-如果不想每次加 sink 都重编 `panorama_npu_live`，可让 sink 是动态库：
-
-```cmake
-# CMakeLists.txt
-add_library(file_sink SHARED src/sinks/file_sink.cpp)
-target_include_directories(file_sink PRIVATE include)
-target_link_libraries(file_sink PRIVATE panorama_npu_adapter)
-# 运行时 dlopen / dlsym 加载 + 调用 register_sink_factory
-```
-
-加载器（主程序扩展）：
-```cpp
-void* h = dlopen("./libfile_sink.so", RTLD_NOW);
-auto reg = (void(*)(void))dlsym(h, "register_sink");
-reg();
-```
-
-> 本项目**当前不支持** dlopen 加载——所有 sink 必须静态链接。改造为 dlopen 需要重写 `create_sink()` 实现（读 `/usr/local/lib/sinks/*.so`），是后续增强项。
-
----
-
 ## 🧪 插件测试 / Plugin Testing
 
 在主程序入口（`apps/panorama_npu_live.cpp`）加断点 / `printf` 验证你的 sink 被调用。

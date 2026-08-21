@@ -26,8 +26,7 @@
 ## 🚀 Step 1：下载代码
 
 ```bash
-cd ~
-git clone https://github.com/yyyy231209/zero-copy-panorama-npu-pipeline.git
+# 在 RK3588 板上执行：从仓库主页获取代码后
 cd zero-copy-panorama-npu-pipeline
 ```
 

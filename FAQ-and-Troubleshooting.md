@@ -1,7 +1,7 @@
 # 7. 常见问题 / FAQ & Troubleshooting
 
 > **目标**：把集成项目最常见的坑提前列出来
-> **遇到这里没有的问题**：[GitHub Issues](https://github.com/yyyy231209/zero-copy-panorama-npu-pipeline/issues)
+> **遇到这里没有的问题**：去仓库 Issues 提问
 
 ---
 

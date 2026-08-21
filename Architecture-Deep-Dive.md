@@ -330,7 +330,7 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
        -f h264 tcp://<板端IP>:5000
 ```
 
-详见 README 推流协议段 + `PC_RECEIVER_QT_DEBUG_GUIDE.md`（PC Qt 客户端设计文档）。
+详见 README 的推流协议段。
 
 ---
 

@@ -80,14 +80,13 @@
 |---|---|---|
 | [zero-copy-vpu-gpu-rga-stitch](https://github.com/yyyy231209/zero-copy-vpu-gpu-rga-stitch) | 上游：全景拼接 | **2248×330 BGR888** DMA-BUF（stride 2256）|
 | [zero-copy-tri-core-npu-inference](https://github.com/yyyy231209/zero-copy-tri-core-npu-inference) | 上游：三核 NPU 检测 | 消费 2248×330，输出 2248×1024 BGR888 |
-| galaxy-monitor | 下游：PC 端 Qt 监控客户端 | 按本文「推流协议」接收 TCP 5000 + UDP 5003 |
+| [panorama-detect-monitor](https://github.com/yyyy231209/panorama-detect-monitor) | 下游：PC 端 Qt 监控客户端（配套开源项目） | 按本文「推流协议」接收 TCP 5000 + UDP 5003 |
 
 ## 📄 License
 
-MIT License — 详见 [LICENSE](https://github.com/yyyy231209/zero-copy-panorama-npu-pipeline/blob/master/LICENSE)
+MIT License — 详见仓库根目录 `LICENSE`
 
 ## 🙏 致谢 / Acknowledgements
 
-- 上游模块：全景拼接 + NPU 检测（同作者开源项目）
+- 上游模块：全景拼接 + NPU 检测（同系列开源项目）
 - Rockchip MPP / RGA / RKNN Runtime
-- PC 接收协议参考：[PC_RECEIVER_QT_DEBUG_GUIDE.md](https://github.com/yyyy231209/RGA_GPU_STITCH)（内部设计文档）
