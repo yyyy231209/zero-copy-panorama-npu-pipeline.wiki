@@ -1,11 +1,8 @@
-# 5. 架构详解 / Architecture Deep-Dive
+# 帧所有权、线程交接与输出插件
 
-> **目标**：理解全景→NPU→插件三层零拷贝如何串联，每个组件的职责与所有权
-> **适合**：想改代码、想集成、想面试讲清楚原理的工程师
+集成层最重要的不是算法，而是保证同一个 DMA-BUF 不会被上游提前复用，也不会在下游仍在发送时归还。下面从 `PanoramaFrameRef` 进入适配器开始，一直跟踪到 MPP 编码包和客户端队列。
 
----
-
-## 🔗 全链路数据流 / End-to-End Data Flow
+## 一帧数据经过哪些模块
 
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
@@ -52,11 +49,11 @@
               PC 端：ffplay -f h264 tcp://<ip>:5000
 ```
 
-**全链路零拷贝**：从全景输出 fd 到 PC 端解码器，图像像素**无一次** CPU memcpy。所有传输都是 DMA-BUF fd 共享（板内）或 TCP 字节流（板-端间）。
+板内的全景输出、NPU 输入和检测画布通过 DMA-BUF fd 交接，不需要 CPU 搬运原始图像像素。到网络侧后，MPP 输出的是 H.264 码流，服务端通过 TCP 发送字节，PC 再自行解码；这部分不属于板内 DMA-BUF 路径。
 
 ---
 
-## 🧵 线程模型 / Thread Model
+## Producer、Consumer 与插件线程如何配合
 
 ```text
 主线程（apps/panorama_npu_live.cpp）
@@ -100,7 +97,7 @@ NPU:    submit_external(slot, fdX)  内部 mpp_buffer_import(fdX) → NPU 内部
 
 ---
 
-## 🧩 PanoramaNpuAdapter：所有权桥接
+## 为什么需要 PanoramaNpuAdapter
 
 **为什么需要这个？** 全景的 `PanoramaFrameRef` 自带 release 回调（用于把 BGR 缓冲区归还全景内部池），但 NPU 异步处理时这个帧可能还没被 NPU 读完。所以不能立即归还——必须等 NPU 复制完。
 
@@ -153,11 +150,11 @@ void PanoramaNpuAdapter::release_bridge(void* context, uint64_t frame_id) {
 ```
 
 **关键设计点**：
-- ✅ 6 个桥对应 6 槽，**避免单桥成为争用热点**（producer 线程只访问 `slot->slot_id` 对应的桥）
-- ✅ `in_use` 是 atomic + CAS，避免 lock
-- ✅ `release_bridge` 是 NPU 线程触发的（**可能是 Worker 线程**），所以必须 noexcept + 不阻塞
+- 6 个桥对应 6 槽，**避免单桥成为争用热点**（producer 线程只访问 `slot->slot_id` 对应的桥）
+- `in_use` 是 atomic + CAS，避免 lock
+- `release_bridge` 是 NPU 线程触发的（**可能是 Worker 线程**），所以必须 noexcept + 不阻塞
 
-## 🧵 槽状态机 / Slot State Machine
+## NPU 槽在什么时候归还
 
 ```
 FREE → FILLING → QUEUED → PROCESSING → READY → WRITING → FREE
@@ -176,7 +173,7 @@ FREE → FILLING → QUEUED → PROCESSING → READY → WRITING → FREE
 - `WRITING` 由本项目 Consumer 线程占用（输出插件 send）
 - `ERROR` → `FREE` 由 `pool.release(error)` 触发
 
-## 📡 输出插件：IOutputSink 接口
+## 检测画布怎样交给输出插件
 
 ```cpp
 // include/output_sink.h
@@ -206,7 +203,7 @@ std::unique_ptr<IOutputSink> create_sink(const std::string& name);
 
 **内置插件**（静态注册）：
 - `null` —— 丢弃，用于基准测试
-- `tcp_h264` —— 完整生产实现
+- `tcp_h264` —— 内置的 MPP 编码与 TCP/UDP 输出实现
 
 **用户扩展**示例（`rtsp_sink`）：
 
@@ -230,7 +227,7 @@ struct Register {
 }
 ```
 
-## 🔌 TcpH264Sink 内部架构
+## TcpH264Sink 怎样编码和分发
 
 ```text
 TcpH264Sink::send(frame) {
@@ -251,11 +248,11 @@ TcpH264Sink::send(frame) {
 - **队列满则丢帧**（慢客户端）：`if (next == qhead) continue;`。
 - **SPS/PPS 缓存 + 补发**：新客户端接入时先发缓存的 SPS/PPS 前缀，ffmpeg 才能初始化解码器。
 
-## 🛡️ 并发安全设计 / Concurrency Safety
+## 为什么不能持锁等待线程退出
 
 ### 锁内 join 死锁陷阱
 
-❌ **错误**（会导致死锁）：
+**错误**（会导致死锁）：
 ```cpp
 void close() {
     std::lock_guard lock(lock_);
@@ -264,7 +261,7 @@ void close() {
 // client_thread 退出时需要拿同一把锁 → 死锁！
 ```
 
-✅ **正确**（锁外 join）：
+**正确**（锁外 join）：
 ```cpp
 void close() {
     { lock; shutdown(sock); collect ptrs; }   // 锁内只 shutdown
@@ -290,7 +287,7 @@ listener 每次循环 / close() 都调用 `reap_garbage()`：
 3. 锁内 erase 已 join 的
 4. 锁外 delete Client
 
-## 🏗️ 静态库与可执行文件
+## 静态库最后怎样组成可执行文件
 
 ```
 libpanorama_npu_adapter.a（核心库，PUBLIC 头文件）
@@ -307,7 +304,7 @@ panorama_npu_live（可执行）
 
 **链接顺序**：依赖的静态库必须**最后**列出（本项目用 CMake target_link_libraries PRIVATE 自动处理）。
 
-## 🖥️ PC 客户端协议要点 / PC Client Protocol Notes
+## PC 客户端必须遵守的协议
 
 PC 端（ffplay / Qt 监控客户端）要正确接收本项目推流，必须按以下协议对接：
 

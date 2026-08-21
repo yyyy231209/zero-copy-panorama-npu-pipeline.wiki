@@ -1,11 +1,8 @@
-# 8. API 参考 / API Reference
+# 集成层 API 参考
 
-> **目标**：`IOutputSink` 插件接口 + `PanoramaNpuAdapter` 所有权桥接 + 主程序使用
-> **源码**：`include/output_sink.h`、`include/panorama_npu_adapter.h`、`apps/panorama_npu_live.cpp`
+这里记录 `IOutputSink` 和 `PanoramaNpuAdapter` 的调用契约。声明以 `include/output_sink.h`、`include/panorama_npu_adapter.h` 为准，完整调用顺序可对照 `apps/panorama_npu_live.cpp`。
 
----
-
-## 📦 核心类 / Core Classes
+## 先区分这些类型的职责
 
 | 类/结构 | 作用 |
 |---|---|
@@ -20,9 +17,9 @@
 
 ---
 
-## 🔌 IOutputSink
+## IOutputSink 的调用约定
 
-### 接口 / Interface
+### 接口定义
 
 ```cpp
 class IOutputSink {
@@ -61,7 +58,7 @@ struct OutputFrame {
 };
 ```
 
-### 工厂与注册 / Factory & Registry
+### 怎样注册和创建插件
 
 ```cpp
 namespace panorama_npu {
@@ -91,7 +88,7 @@ std::string list_registered_sinks();
 
 ---
 
-## 🔗 PanoramaNpuAdapter
+## PanoramaNpuAdapter 的提交契约
 
 ### 接口
 
@@ -128,7 +125,7 @@ private:
 };
 ```
 
-### 几何契约 / Geometry Contract
+### 提交前必须满足的几何条件
 
 | 项 | 必填值 |
 |---|---|
@@ -142,18 +139,18 @@ private:
 | `slot->slot_id` | 0..5（6 槽）|
 | `frame_id` | 任意（用于追踪）|
 
-**违反契约返回 `-EINVAL` 并递增 `submit_failures`。**
+违反契约时返回 `-EINVAL`，并递增 `submit_failures`。
 
-### 所有权语义 / Ownership Semantics
+### submit 返回后谁持有帧
 
-- ✅ `submit()` 成功返回 → 帧所有权转移给 NPU
-- ❌ `submit()` 失败 → 帧所有权**未**转移，可由调用方继续使用
+- `submit()` 返回 0：输入帧所有权已经转移给 NPU，调用方不得继续访问已 `detach()` 的 `frame`。
+- `submit()` 返回非 0：所有权没有转移，调用方仍负责释放或重试该帧。
 
-**关键**：调用方**不能**在 `submit()` 成功后访问 `frame`（已 `detach()`）。如果下游（输出插件）也需要 fd，**等 `take_ready()` 拿到 `slot->canvas.fd`**——那是 NPU 的检测画布（与输入 fd 不同）。
+输出插件需要的是 `take_ready()` 返回的 `slot->canvas.fd`。它属于 NPU 检测画布，与提交时的全景输入 fd 不是同一个缓冲。
 
 ---
 
-## 🖥️ 主程序用法 / Main Program Usage
+## 主程序怎样串起三个模块
 
 ### 命令行
 
@@ -163,13 +160,13 @@ private:
 
 | 参数 | 必填 | 默认 | 说明 |
 |---|---|---|---|
-| `MODEL` | ✅ | — | RKNN 模型路径（如 `models/best.rknn`）|
-| `ASSETS_DIR` | ✅ | — | 全景资产目录（如 `assets/open_chain_v1`）|
-| `SINK` | ❌ | `null` | 输出插件名（`null` / `tcp_h264` / 自定义）|
-| `SINK_CONFIG` | ❌ | （空）| 插件配置字符串 |
-| `WORKERS` | ❌ | `6` | NPU Worker 数（1-6，6 为三核共享）|
+| `MODEL` | 是 | — | RKNN 模型路径（如 `models/best.rknn`）|
+| `ASSETS_DIR` | 是 | — | 全景资产目录（如 `assets/open_chain_v1`）|
+| `SINK` | 否 | `null` | 输出插件名（`null` / `tcp_h264` / 自定义）|
+| `SINK_CONFIG` | 否 | （空）| 插件配置字符串 |
+| `WORKERS` | 否 | `6` | NPU Worker 数（1-6，6 为三核共享）|
 
-### 集成示例 / Integration Example
+### 最小集成顺序
 
 ```cpp
 // 1. 初始化
@@ -235,7 +232,7 @@ pool.shutdown();
 
 ---
 
-## 📊 内置插件：tcp_h264 配置项
+## tcp_h264 可配置哪些参数
 
 `tcp_h264` 的 `init()` 接收逗号分隔的 `key=value` 文本（无 JSON 依赖）：
 
@@ -258,7 +255,7 @@ pool.shutdown();
 
 ---
 
-## 🔧 编译选项 / Build Options
+## CMake 路径选项
 
 | CMake 变量 | 默认 | 说明 |
 |---|---|---|

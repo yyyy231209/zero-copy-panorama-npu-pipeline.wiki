@@ -1,13 +1,6 @@
-# 4. 依赖安装 / Dependency Setup
+# 上游静态库的准备方式
 
-> **目标**：把两个上游模块（全景 + NPU）正确集成进本项目
-> **关键**：本项目是**串联层**，必须先构建好两个上游的静态库
-
----
-
-## 🎯 设计选择 / Design Choice
-
-本项目是"胶水层"——它**不重复**全景拼接 / NPU 推理的代码，而是把两个上游仓库的静态库链接进自己的可执行文件。
+这个仓库链接 `libpanorama_pipeline.a` 和 `libnpu_detect_core.a`，不复制两边的实现。可以指向已经构建的本地仓库，也可以让 `fetch_deps.sh` 拉取固定 tag。两种方式的差别主要在版本控制和调试便利性。
 
 依赖关系：
 
@@ -79,7 +72,7 @@ CMake 查找顺序：
 ### 适用场景
 
 - 全新 RK3588 板，未装上游仓库
-- 一键部署（CI/容器环境）
+- 希望在 CI 或容器中按固定 tag 准备依赖
 - 想要**完全可复刻**（tag 固定 = 行为确定）
 
 ### 用法
@@ -114,7 +107,7 @@ TAG="v1.1.0"   # 升级到新版本
 
 ---
 
-## 🔍 CMake 依赖查找逻辑
+## CMake 按什么顺序找依赖
 
 ```
 find PANORAMA_ROOT:
@@ -138,7 +131,7 @@ Option A: pass -DPANORAMA_ROOT=<dir> -DNPU_ROOT=<dir>
 Option B: run ./fetch_deps.sh to clone both repositories into deps/
 ```
 
-## 📊 链接产物 / Link Artifacts
+## 最终链接了哪些静态库
 
 | 文件 | 来源 | 用途 |
 |---|---|---|
@@ -146,11 +139,11 @@ Option B: run ./fetch_deps.sh to clone both repositories into deps/
 | `libnpu_detect_core.a` | NPU 仓库的 `build/` | 链接到主程序，提供 `NpuPool` / `FrameSlot` 类 |
 
 两个静态库被**直接链接**进 `panorama_npu_live` 可执行文件（不是动态加载）——这意味着：
-- ✅ 部署简单（单文件 + 共享系统库）
-- ⚠️ 上游 ABI 变更需要重新编译本项目
-- ✅ 没有版本不匹配风险
+- 部署简单（单文件 + 共享系统库）
+- 上游 ABI 变更需要重新编译本项目
+- 仍需保证两个静态库、头文件和集成层来自兼容版本
 
-## 🆘 常见依赖问题 / Common Dependency Issues
+## 找不到头文件或静态库时
 
 ### Q: 编译时找不到 `panorama_pipeline.h`
 
@@ -191,11 +184,11 @@ multiple definition of `kBgrWidth` ...
 
 **解决**：用方案 B `fetch_deps.sh` 拉取**同版本**（v1.0.0）的两个上游，ABI 完全匹配。
 
-## 🎯 集成模式选择建议
+## 本地路径和固定 tag 怎么选
 
 | 场景 | 推荐 |
 |---|---|
-| 首次部署 | **B**（fetch_deps.sh 一键搞定）|
+| 首次部署且没有本地上游仓库 | **B**（由 `fetch_deps.sh` 拉取固定 tag）|
 | 嵌入式产品固化 | **B**（tag 固定 = 行为固定）|
 | 调试上游 | **A**（指向本地开发版）|
 | CI 自动构建 | **B**（CI 里加 `./fetch_deps.sh && cmake ...`）|

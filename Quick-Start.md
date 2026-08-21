@@ -1,11 +1,8 @@
-# 1. 快速开始 / Quick Start
+# 首次构建与推流验证
 
-> **目标**：30 分钟内从"拿到代码"到"TCP 推流画面"
-> **前提**：RK3588 开发板 + 4 路 USB 摄像头 + 两个上游模块已就绪
+下面假设 RK3588 系统、4 路 USB 摄像头和两个上游模块已经可用。先选一种依赖方式完成构建，再启动 `tcp_h264`，最后从同一局域网的 PC 验证 TCP 5000 视频与 UDP 5003 状态。
 
----
-
-## ⏱️ 时间预估 / Time Estimate
+## 各步骤通常需要的时间
 
 | 步骤 | 时间 | 说明 |
 |---|---|---|
@@ -16,21 +13,21 @@
 | 5. 跑推流 | 1 分钟 | TCP 5000 + UDP 5003 |
 | **合计** | **~15 分钟** | 不含系统安装 |
 
-## 📋 前置检查 / Prerequisites
+## 开始前确认
 
-- ✅ RK3588 开发板（NPU 3 核 + MPP + Mali GPU + RGA）
-- ✅ 4 路 USB 摄像头（MJPG 1280×720@30，**接同一 USB Hub**）
-- ✅ Debian/Ubuntu aarch64，内核 5.10+（dma-heap）
-- ✅ 两个上游仓库**已构建**（全景的 `libpanorama_pipeline.a` + NPU 的 `libnpu_detect_core.a`）
+- RK3588 开发板（NPU 3 核 + MPP + Mali GPU + RGA）
+- 4 路 USB 摄像头（MJPG 1280×720@30，**接同一 USB Hub**）
+- Debian/Ubuntu aarch64，内核 5.10+（dma-heap）
+- 两个上游仓库**已构建**（全景的 `libpanorama_pipeline.a` + NPU 的 `libnpu_detect_core.a`）
 
-## 🚀 Step 1：下载代码
+## 进入仓库目录
 
 ```bash
 # 在 RK3588 板上执行：从仓库主页获取代码后
 cd zero-copy-panorama-npu-pipeline
 ```
 
-## 📦 Step 2：准备依赖（A 或 B 二选一）
+## 选择本地依赖或固定版本依赖
 
 ### 方案 A：路径变量（推荐，已有上游仓库时）
 
@@ -48,7 +45,7 @@ NPU_DIR=$HOME/zero-copy-tri-core-npu-inference
 # 会自动 clone 两个仓库的 v1.0.0 tag 到 deps/ 并构建
 ```
 
-## 🔧 Step 3：安装硬件库
+## 确认板端硬件库
 
 ```bash
 sudo apt-get update
@@ -58,7 +55,7 @@ sudo apt-get install -y \
 
 其他硬件库（MPP / RGA / RKNN Runtime / Mali OpenCL）见 [3. 软件环境](Software-Setup)。
 
-## 🔨 Step 4：编译
+## 配置并编译
 
 ```bash
 # 方案 A
@@ -77,7 +74,7 @@ build/
 └── panorama_npu_live           # 主程序
 ```
 
-## ▶️ Step 5：跑推流
+## 启动 tcp_h264 并在 PC 验证
 
 ```bash
 ./build/panorama_npu_live \
@@ -97,25 +94,25 @@ ffplay -fflags nobuffer -flags low_delay -framedrop \
 
 **应看到** 2248×330 的横向检测画面（带裂缝检测框）+ 终端显示 `FPS=xx.x, detected=n`。
 
-## 🧩 不想推流？先跑 null sink 基准
+## 用 null sink 分离推流开销
 
 ```bash
 ./build/panorama_npu_live models/best.rknn assets/open_chain_v1 null
 # 仅跑全景→NPU→丢弃（用于性能基准）
 ```
 
-## ❓ 编译失败？
+## 构建失败时先查什么
 
 看 [7. 常见问题](FAQ-and-Troubleshooting)。
 
-## 🎯 接下来？
+## 继续阅读
 
 | 你想... | 去这里 |
 |---|---|
 | 理解全景→NPU→插件怎么串起来 | [5. 架构详解](Architecture-Deep-Dive) |
 | 接入全景/NPU 失败 | [3. 软件环境](Software-Setup) |
 | 自己写输出插件（RTSP/文件/共享内存）| [9. 插件开发](Plugin-Development) |
-| 压榨性能 | [6. 性能调优](Performance-Tuning) |
+| 分离 NPU、编码和网络开销 | [6. 性能调优](Performance-Tuning) |
 | 集成到自己项目 | [8. API 参考](API-Reference) |
 
 ---

@@ -1,11 +1,8 @@
-# 9. 插件开发 / Plugin Development
+# 编写 IOutputSink 插件
 
-> **目标**：手把手教你写一个自定义输出插件（RTSP / 文件 / 共享内存 / 自定义协议）
-> **核心**：`IOutputSink` 接口 + 工厂注册 + CMake 集成
+需要把检测画布存盘、交给本地进程或换成其他网络协议时，可以实现新的 `IOutputSink`。本页先说明接口和 fd 所有权，再给出文件、共享内存与 RTSP 三种代码骨架；示例为教学用简化实现，不等同于可直接部署的完整组件。
 
----
-
-## 🎯 什么时候需要写插件？
+## 哪些输出方式需要新插件
 
 内置 `null` 和 `tcp_h264` 覆盖了大多数场景。以下情况需要自写：
 
@@ -21,7 +18,7 @@
 
 ---
 
-## 🧱 插件接口 / Plugin Interface
+## 插件必须实现的接口
 
 ```cpp
 // include/output_sink.h
@@ -56,7 +53,7 @@ std::string list_registered_sinks();
 
 ---
 
-## 📝 三个示例 / Three Examples
+## 三种插件代码骨架
 
 ### 示例 1：文件保存插件（最简单，~100 行）
 
@@ -269,7 +266,7 @@ public:
 
 ---
 
-## ⚠️ 插件编写注意事项 / Pitfalls
+## send、fd 与线程的约束
 
 ### 1. `send()` 不能长时间阻塞
 
@@ -313,10 +310,10 @@ class MySink final : public IOutputSink {
 
 ### 4. fd 所有权
 
-- ✅ 主程序调用 `send()` 后仍**管理** `frame.bgr_fd` 生命周期
-- ❌ 插件**不能** `close()` 这个 fd
-- ✅ 插件可以做 `mmap(fd)` 短期使用 + `munmap()`，但不能 close
-- ✅ 插件调用 `sink->send()` 失败后，**主程序**最终会调 `pool.release(slot)` 归还 fd 给 NPU 的内部池
+- 主程序调用 `send()` 后仍**管理** `frame.bgr_fd` 生命周期
+- 插件**不能** `close()` 这个 fd
+- 插件可以做 `mmap(fd)` 短期使用 + `munmap()`，但不能 close
+- 插件调用 `sink->send()` 失败后，**主程序**最终会调 `pool.release(slot)` 归还 fd 给 NPU 的内部池
 
 ### 5. 线程安全
 
@@ -330,7 +327,7 @@ class MySink final : public IOutputSink {
 
 ---
 
-## 🧪 插件测试 / Plugin Testing
+## 单独验证一个插件
 
 在主程序入口（`apps/panorama_npu_live.cpp`）加断点 / `printf` 验证你的 sink 被调用。
 

@@ -1,11 +1,8 @@
-# 7. 常见问题 / FAQ & Troubleshooting
+# 集成故障排查
 
-> **目标**：把集成项目最常见的坑提前列出来
-> **遇到这里没有的问题**：去仓库 Issues 提问
+问题通常落在三处：上游静态库路径、板端硬件运行库，或 DMA-BUF/网络的运行期交接。先根据报错出现的阶段定位，再执行对应命令；未覆盖的问题请连同版本、硬件信息和完整日志提交到 Issues。
 
----
-
-## 🧱 编译相关 / Build Issues
+## CMake 与链接错误
 
 ### Q: CMake 报 `Dependencies not found`
 
@@ -66,7 +63,7 @@ std::memset(&addr_, 0, sizeof(addr_));
 
 ---
 
-## ▶️ 运行相关 / Runtime Issues
+## 启动失败或推流没有画面
 
 ### Q: 启动报 `pool start failed`
 
@@ -158,7 +155,7 @@ std::memset(&addr_, 0, sizeof(addr_));
 
 ---
 
-## 🔌 上游接入相关 / Upstream Integration
+## 上游版本与缓冲池不匹配
 
 ### Q: 上游全景是单缓冲输出，能接入吗？
 
@@ -170,8 +167,8 @@ std::memset(&addr_, 0, sizeof(addr_));
 
 ### Q: 改了上游代码，重新构建后本项目需要重编译吗？
 
-**如果只改上游的实现（.cpp）：只重链接（cmake 自动检测）—— 不需要重编译本项目。**
-**如果改了上游的 ABI（.h 头文件）：必须重编译本项目。**
+如果只改上游实现（`.cpp`），CMake 会检测变化并重新链接，不需要重编译本项目。
+如果修改了上游 ABI（`.h` 头文件），则必须重编译本项目。
 
 `fetch_deps.sh` 拉取 v1.0.0 tag → 不会自动更新上游。但 `make -C deps/panorama_pipeline` 会增量编译。
 
@@ -183,7 +180,7 @@ std::memset(&addr_, 0, sizeof(addr_));
 
 ---
 
-## 🧪 测试相关 / Testing Issues
+## 集成层怎样做回归
 
 ### Q: 单元测试有吗？
 
@@ -201,7 +198,7 @@ std::memset(&addr_, 0, sizeof(addr_));
 
 ---
 
-## 📞 提问模板 / Issue Template
+## 提交问题时需要附上的信息
 
 ```markdown
 ## 硬件环境

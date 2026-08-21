@@ -1,64 +1,39 @@
-# RK3588 全景 + NPU 完整链路集成 · Wiki
+# RK3588 全景、NPU 检测与 H.264 输出集成
 
-> **Panorama + NPU Full-Pipeline Integration on Rockchip RK3588**
-> 把四路全景拼接 → 三核 NPU 裂缝检测 → 可插拔输出（TCP H.264 推流）串成一条端到端管线，全程 DMA-BUF 零拷贝。
+这个仓库不重复实现全景拼接和 NPU 推理，而是链接两个上游静态库，处理帧所有权，并把检测画布交给输出插件。默认数据路径为：
 
----
+- 4 路 USB 摄像头经全景模块生成 2248×330 BGR DMA-BUF；
+- NPU 模块用 PackedStrips 推理，生成 2248×1024 BGR 检测画布；
+- `tcp_h264` 插件裁剪、硬编码并通过 TCP 5000 输出 H.264，同时在 UDP 5003 广播状态。
 
-## 🚀 这个项目能做什么 / What This Project Does
-
-把两个上游模块串成一条**完整闭环**：
-
-- 🎥 **4 路 USB 摄像头** → 全景拼接 → 2248×330 BGR DMA-BUF
-- 🧠 **三核 NPU 推理** → PackedStrips 打包 → 输出 2248×1024 BGR 检测画布
-- 📡 **TCP 推流插件** → 裸 H.264 推流 + UDP 状态广播 → PC 端 ffplay / Qt 客户端
-
-**关键特点**：全程 DMA-BUF 零拷贝（无 CPU memcpy），输出层可插拔。
+板内图像在模块之间通过 DMA-BUF fd 交接；实际所有权和同步边界见[架构说明](Architecture-Deep-Dive)。
 
 ---
 
-## 📖 Wiki 导航 / Navigation
+## 按问题查页面
 
-### 🟢 入门路径 / Getting Started
-
-| 页面 | 你将学到 | 适合 |
-|---|---|---|
-| **[1. 快速开始](Quick-Start)** | 30 分钟跑通"克隆→依赖→编译→推流" | 第一次接触本项目 |
-| **[2. 硬件准备](Hardware-Setup)** | RK3588 板 + 4 路摄像头 + 上游两模块就绪 | 还没装好硬件 |
-| **[3. 软件环境](Software-Setup)** | MPP / RGA / RKNN Runtime / Mali OpenCL 准备 | 刚装好系统 |
-| **[4. 依赖安装](Dependency-Setup)** | A 路径变量 vs B `fetch_deps.sh` 双模式详解 | 准备构建 |
-
-### 🟡 进阶路径 / Understanding
-
-| 页面 | 你将学到 | 适合 |
-|---|---|---|
-| **[5. 架构详解](Architecture-Deep-Dive)** | 全景→NPU→插件 三层零拷贝串联 | 想改代码 |
-| **[6. 性能调优](Performance-Tuning)** | 推流链路瓶颈与调优 | 想压榨性能 |
-| **[7. 常见问题](FAQ-and-Troubleshooting)** | 编译失败、推流无画面、内存泄漏 | 遇到问题 |
-
-### 🔴 参考路径 / Reference
-
-| 页面 | 你将找到 | 适合 |
-|---|---|---|
-| **[8. API 参考](API-Reference)** | `NpuPool` / `IOutputSink` / `PanoramaNpuAdapter` 接口 | 集成到自己的项目 |
-| **[9. 插件开发](Plugin-Development)** | 自定义输出插件（文件 / RTSP / 共享内存） | 扩展输出能力 |
+- **第一次在板上构建并看到推流画面：**先读[快速开始](Quick-Start)，硬件还未接好时转到[硬件连接](Hardware-Setup)。
+- **CMake 找不到上游静态库：**[依赖准备](Dependency-Setup)说明本地路径与 `fetch_deps.sh` 两种方式；板端缺 MPP、RGA、RKNN Runtime 或 OpenCL 时查[软件环境](Software-Setup)。
+- **需要确认 fd 由谁持有、何时释放：**读[架构说明](Architecture-Deep-Dive)，再对照[集成层 API](API-Reference)。
+- **吞吐或延迟与记录值不同：**按[性能测量](Performance-Tuning)先分离 NPU、编码和网络开销，再到[故障排查](FAQ-and-Troubleshooting)查具体报错。
+- **要增加文件、RTSP 或共享内存输出：**从[插件开发](Plugin-Development)的 `IOutputSink` 契约开始。
 
 ---
 
-## 🎯 关键特性 / Key Features
+## 实现中有哪些明确约定
 
 | 特性 | 说明 |
 |---|---|
-| 🔗 **全链路零拷贝** | 全景 BGR DMA-BUF → `submit_external()` 直接喂 NPU，无任何 CPU 图像拷贝 |
-| 🧩 **输出插件化** | `IOutputSink` 抽象接口：TCP 推流 / 存文件 / 自定义协议，工厂注册即用 |
-| 📡 **TCP 裸 H.264 推流** | MPP 硬编码 + 4 槽引用计数 + 4 并发客户端 + SPS/PPS 补发 + 慢客户端不阻塞 |
-| 📊 **UDP 状态广播** | `FPS=xx.x, detected=n` 文本协议，PC 端实时显示板端状态 |
-| 🛡️ **所有权契约桥接** | `PanoramaNpuAdapter` 用 `ReleaseBridge`（6 桥对 6 槽）精确传递上游释放回调 |
-| 📦 **A+B 双模式依赖** | A：路径变量指向已有仓库；B：`fetch_deps.sh` 自动 clone v1.0.0 + 构建 |
-| 🧵 **生产级并发安全** | 锁外 join + 收割（garbage queue）模式，杜绝死锁与泄漏 |
-| 📐 **可复刻协议** | 推流协议表格与 PC 端 ffplay/Qt 客户端精确对齐 |
+| **板内 DMA-BUF 交接** | 全景 BGR DMA-BUF 通过 `submit_external()` 交给 NPU；所有权边界由 release callback 管理 |
+| **输出插件接口** | `IOutputSink` 统一 TCP 推流、存文件与自定义协议的入口 |
+| **TCP 裸 H.264** | MPP 硬编码、4 槽引用计数、最多 4 个客户端，并在新连接时补发 SPS/PPS |
+| **UDP 状态** | 每 10 帧广播一次 `FPS=xx.x, detected=n` 文本 |
+| **上游释放桥** | `PanoramaNpuAdapter` 用 6 个 `ReleaseBridge` 对应 6 个 NPU 槽，转交 release callback |
+| **两种依赖来源** | 可以传本地仓库路径，也可以用 `fetch_deps.sh` 拉取 v1.0.0 |
+| **客户端线程清理** | 发送线程在锁外 join，并通过 garbage queue 延后回收 |
+| **固定推流协议** | TCP 5000 传 Annex-B H.264，UDP 5003 传状态，PC 端按该协议解析 |
 
-## 📊 性能数据 / Performance
+## 当前配置下记录的性能数据
 
 | 项 | 设计值 |
 |---|---|
@@ -74,7 +49,7 @@
 
 详见 **[6. 性能调优](Performance-Tuning)**。
 
-## 🔗 相关项目 / Related Projects
+## 上下游仓库
 
 | 项目 | 关系 | 关键输出契约 |
 |---|---|---|
@@ -82,11 +57,11 @@
 | [zero-copy-tri-core-npu-inference](https://github.com/yyyy231209/zero-copy-tri-core-npu-inference) | 上游：三核 NPU 检测 | 消费 2248×330，输出 2248×1024 BGR888 |
 | [panorama-detect-monitor](https://github.com/yyyy231209/panorama-detect-monitor) | 下游：PC 端 Qt 监控客户端（配套开源项目） | 按本文「推流协议」接收 TCP 5000 + UDP 5003 |
 
-## 📄 License
+## 许可
 
 MIT License — 详见仓库根目录 `LICENSE`
 
-## 🙏 致谢 / Acknowledgements
+## 依赖项目
 
 - 上游模块：全景拼接 + NPU 检测（同系列开源项目）
 - Rockchip MPP / RGA / RKNN Runtime

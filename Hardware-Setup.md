@@ -1,11 +1,8 @@
-# 2. 硬件准备 / Hardware Setup
+# 硬件连接与板端资源
 
-> **目标**：理解本项目对硬件的要求，以及与两个上游模块的硬件关系
-> **核心**：所有功能跑在同一块 RK3588 上，全靠 DMA-BUF 共享内存
+三个模块运行在同一块 RK3588 上；DMA-BUF fd 只能在板内进程间交接，TCP/UDP 则负责把编码数据送到 PC。摄像头连接方式还会影响上游对相机身份的识别。
 
----
-
-## 🧩 硬件拓扑 / Hardware Topology
+## 板内模块和外部设备怎样连接
 
 ```text
 ┌────────────────────────────────────────────────────────┐
@@ -54,7 +51,7 @@
     PC 端 ffplay / Qt 客户端
 ```
 
-## 🔧 硬件要求 / Hardware Requirements
+## 板卡、内存和摄像头要求
 
 | 组件 | 要求 | 说明 |
 |---|---|---|
@@ -65,10 +62,10 @@
 | **USB Hub** | 外部供电 4 口+ | 劣质电源会丢帧 |
 | **显示器** | HDMI / VNC / SSH X11 转发 | 调试用（生产可不接）|
 
-> **💡 为什么必须 RK3588？**
+### 为什么这里限定 RK3588
 > 三个上游模块都依赖 RK3588 的特定硬件：全景用 MPP/Mali OpenCL/RGA，NPU 用 3 核 NPU（`rknn_set_core_mask` 绑 CORE_0/1/2），本项目用 RGA imcrop + MPP 硬编码。RK3568 只有 1 核 NPU，RK3576 NPU API 不同。
 
-## 📹 摄像头接线 / Camera Wiring
+## 四路摄像头怎样接线
 
 **关键约束**：4 个摄像头必须接在**同一 USB Hub** 上（下游模块通过 USB Hub 端口号识别相机身份）。
 
@@ -81,7 +78,7 @@ RK3588 板 ──USB 3.0── USB Hub（外部供电）──┬── 摄像�
 
 **为什么必须 Hub？** 4 路 USB 直接插板，端口号顺序由系统枚举决定（每次重启可能变）；通过 Hub 端口号固定 → 相机身份稳定。
 
-## 📊 资源占用估算 / Resource Footprint
+## 资源占用的量级
 
 | 资源 | 估算 |
 |---|---|
@@ -90,7 +87,7 @@ RK3588 板 ──USB 3.0── USB Hub（外部供电）──┬── 摄像�
 | GPU | 无（本项目不用 GPU，全部走 RGA）|
 | 内存 | ~300-500MB（两个 6 槽池 + RKNN contexts + NV12 双缓冲）|
 
-## 🧊 散热 / Thermal
+## 满载时的散热条件
 
 3 核 NPU + MPP 编码 + RGA 同时满载，整板功耗 ~12-15W。建议：
 
@@ -98,19 +95,17 @@ RK3588 板 ──USB 3.0── USB Hub（外部供电）──┬── 摄像�
 - 长时间运行加 5V 静音风扇
 - 监控温度：`cat /sys/class/thermal/thermal_zone0/temp`（毫摄氏度）
 
-## 🛒 部署清单 / Deployment Checklist
+## 上板前的设备与文件清单
 
-```
-✅ RK3588 开发板（任意外形）
-✅ 4×USB 摄像头（MJPG 支持）
-✅ 1×USB Hub（4 口+ 外部供电）
-✅ 板卡电源 12V 3A+
-✅ 两个上游模块已构建（libpanorama_pipeline.a + libnpu_detect_core.a）
-✅ models/best.rknn（YOLOv8s-P2 INT8）
-✅ assets/open_chain_v1/（预标定全景资产，32 文件）
-```
+- RK3588 开发板（任意外形）
+- 4×USB 摄像头（MJPG 支持）
+- 1×USB Hub（4 口+ 外部供电）
+- 板卡电源 12V 3A+
+- 两个上游模块已构建（`libpanorama_pipeline.a` + `libnpu_detect_core.a`）
+- `models/best.rknn`（YOLOv8s-P2 INT8）
+- `assets/open_chain_v1/`（预标定全景资产，32 文件）
 
-## 🆘 摄像头不被识别？
+## 摄像头没有按预期枚举
 
 看 [7. 常见问题](FAQ-and-Troubleshooting)。
 
